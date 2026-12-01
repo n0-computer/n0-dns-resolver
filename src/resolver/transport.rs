@@ -316,10 +316,9 @@ pub(super) async fn tls_query(
 
 /// Builds a [`reqwest::Client`] for DNS-over-HTTPS queries.
 ///
-/// With the `http2` feature the client offers HTTP/2 and falls back to
-/// HTTP/1.1. RFC 8484 recommends HTTP/2 as the minimum for DoH, and some
-/// providers no longer serve DoH over HTTP/1.1 at all. Without the feature it
-/// offers HTTP/1.1 only.
+/// The client speaks the HTTP versions whose features are enabled, listing
+/// HTTP/2 first. RFC 8484 recommends HTTP/2 as the minimum for DoH, and some
+/// providers no longer serve DoH over HTTP/1.1 at all.
 ///
 /// `resolves` pins each named DoH host to a fixed address, so a hostname-based
 /// DoH URL connects to that IP instead of being resolved recursively.
@@ -329,12 +328,13 @@ pub(super) fn build_https_client(
     resolves: &[(String, SocketAddr)],
 ) -> Result<reqwest::Client, TransportError> {
     // reqwest uses a preconfigured TLS config as given, so the protocols to
-    // offer in ALPN are set here, matching the HTTP versions it can speak.
-    // This copy is for DoH only; DoT keeps none.
+    // offer in ALPN are set here, matching the enabled HTTP versions. This
+    // copy is for DoH only; DoT keeps none.
     let mut tls_config = (**tls_config).clone();
     tls_config.alpn_protocols = vec![
-        #[cfg(feature = "http2")]
+        #[cfg(https_http2)]
         b"h2".to_vec(),
+        #[cfg(https_http1)]
         b"http/1.1".to_vec(),
     ];
     // reqwest wraps the argument in an `Option` and downcasts to
@@ -343,6 +343,12 @@ pub(super) fn build_https_client(
     let mut builder = reqwest::Client::builder()
         .use_preconfigured_tls(tls_config)
         .redirect(reqwest::redirect::Policy::none());
+    // reqwest always speaks HTTP/1.1 when the server negotiates no protocol,
+    // so HTTP/2 alone has to be forced.
+    #[cfg(not(https_http1))]
+    {
+        builder = builder.http2_prior_knowledge();
+    }
     for (host, addr) in resolves {
         builder = builder.resolve(host, *addr);
     }
@@ -754,7 +760,8 @@ mod tests {
         (client, acceptor)
     }
 
-    #[cfg(all(transport_https, transport_tls, with_crypto_provider))]
+    // The server here speaks HTTP/1.1, so the test needs a client that does.
+    #[cfg(all(https_http1, transport_tls, with_crypto_provider))]
     #[tokio::test]
     async fn https_query_does_not_follow_a_redirect() {
         let bystander = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -787,14 +794,14 @@ mod tests {
         server.await.unwrap();
     }
 
-    /// Accepts one DoH connection that offers both HTTP versions in ALPN.
+    /// Accepts one DoH connection whose server offers `server_alpn`.
     ///
     /// Returns the negotiated protocol and the first bytes the client sent.
     #[cfg(all(transport_https, transport_tls, with_crypto_provider))]
-    async fn negotiate_doh_version() -> (Option<Vec<u8>>, Vec<u8>) {
+    async fn negotiate_doh_version(server_alpn: &[&[u8]]) -> (Option<Vec<u8>>, Vec<u8>) {
         let doh = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let doh_addr = doh.local_addr().unwrap();
-        let (client, acceptor) = local_doh_pair(&[b"h2", b"http/1.1"]);
+        let (client, acceptor) = local_doh_pair(server_alpn);
 
         let server = tokio::spawn(async move {
             let (stream, _) = doh.accept().await.unwrap();
@@ -816,24 +823,27 @@ mod tests {
     #[cfg(all(transport_https, transport_tls, with_crypto_provider))]
     const HTTP2_PREFACE: &[u8] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
 
-    #[cfg(all(feature = "http2", transport_tls, with_crypto_provider))]
+    #[cfg(all(https_http2, transport_tls, with_crypto_provider))]
     #[tokio::test]
     async fn https_query_speaks_http2_when_offered() {
-        let (alpn, start) = negotiate_doh_version().await;
+        let (alpn, start) = negotiate_doh_version(&[b"h2", b"http/1.1"]).await;
         assert_eq!(alpn.as_deref(), Some(&b"h2"[..]));
         assert_eq!(start, HTTP2_PREFACE);
     }
 
-    #[cfg(all(
-        transport_https,
-        not(feature = "http2"),
-        transport_tls,
-        with_crypto_provider
-    ))]
+    #[cfg(all(https_http1, not(https_http2), transport_tls, with_crypto_provider))]
     #[tokio::test]
-    async fn https_query_speaks_http1_without_the_http2_feature() {
-        let (alpn, start) = negotiate_doh_version().await;
+    async fn https_query_speaks_only_http1_without_http2() {
+        let (alpn, start) = negotiate_doh_version(&[b"h2", b"http/1.1"]).await;
         assert_eq!(alpn.as_deref(), Some(&b"http/1.1"[..]));
         assert!(start.starts_with(b"POST /dns-query HTTP/1.1"));
+    }
+
+    #[cfg(all(https_http2, not(https_http1), transport_tls, with_crypto_provider))]
+    #[tokio::test]
+    async fn https_query_speaks_only_http2_without_http1() {
+        let (alpn, start) = negotiate_doh_version(&[]).await;
+        assert_eq!(alpn, None);
+        assert_eq!(start, HTTP2_PREFACE);
     }
 }
