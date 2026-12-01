@@ -12,8 +12,9 @@ rust-version = "1.91"
 
 [lints.rust]
 missing_debug_implementations = "warn"
-# The transport_tls, transport_https, with_rustls and with_crypto_provider cfgs
-# are emitted (with their check-cfg) by build.rs; only the docs.rs cfg is here.
+# The transport_tls, transport_https, https_http1, https_http2, with_rustls and
+# with_crypto_provider cfgs are emitted (with their check-cfg) by build.rs; only
+# the docs.rs cfg is here.
 unexpected_cfgs = { level = "warn", check-cfg = [
     "cfg(n0_dns_resolver_docsrs)",
 ] }
@@ -51,7 +52,12 @@ default = ["transport-tls", "transport-https", "tls-ring"]
 # DNS-over-TLS and DNS-over-HTTPS both build on rustls; each pulls the roots used
 # to build a default client config when the caller does not supply one.
 transport-tls = ["dep:rustls", "dep:tokio-rustls", "dep:webpki-roots"]
-transport-https = ["dep:reqwest", "dep:rustls", "dep:webpki-roots"]
+# DNS-over-HTTPS over HTTP/1.1 and HTTP/2, offering HTTP/2 first.
+transport-https = ["transport-https-http1", "transport-https-http2"]
+# DNS-over-HTTPS restricted to one HTTP version. Some providers, Quad9 among
+# them, no longer serve DoH over HTTP/1.1.
+transport-https-http1 = ["dep:reqwest", "dep:rustls", "dep:webpki-roots"]
+transport-https-http2 = ["dep:reqwest", "dep:rustls", "dep:webpki-roots", "reqwest/http2"]
 # A rustls crypto provider, used to build that default client config.
 tls-ring = ["rustls?/ring"]
 tls-aws-lc-rs = ["rustls?/aws-lc-rs"]
