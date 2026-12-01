@@ -92,7 +92,11 @@ Plain DNS over UDP and TCP is always available. The encrypted transports are
 feature-gated:
 
 - `transport-tls`: DNS-over-TLS, via rustls.
-- `transport-https`: DNS-over-HTTPS, via reqwest with rustls.
+- `transport-https`: DNS-over-HTTPS, via reqwest with rustls. Offers HTTP/2
+  and falls back to HTTP/1.1.
+- `transport-https-http1` / `transport-https-http2`: DNS-over-HTTPS over only
+  that HTTP version. `transport-https` enables both. Some providers, Quad9
+  among them, no longer serve DoH over HTTP/1.1.
 - `tls-ring` / `tls-aws-lc-rs`: the rustls crypto provider used to build the
   default TLS client config when none is supplied on the builder.
 

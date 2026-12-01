@@ -140,7 +140,7 @@ impl Builder {
 
     /// Sets a custom TLS client config for DNS-over-TLS and DNS-over-HTTPS.
     ///
-    /// Requires the `transport-tls` or `transport-https` feature. Without a
+    /// Requires `transport-tls` or a `transport-https` feature. Without a
     /// config, DoT/DoH use one built from the crypto provider (`tls-ring` or
     /// `tls-aws-lc-rs`); with neither a config nor a provider, they error.
     #[cfg(with_rustls)]
@@ -277,7 +277,7 @@ pub struct Nameserver {
     pub(crate) protocol: DnsProtocol,
     /// The name to validate the TLS certificate against, if not the IP.
     ///
-    /// Only used for DoT/DoH (the `transport-tls` or `transport-https` feature).
+    /// Only used for DoT/DoH (`transport-tls` or a `transport-https` feature).
     #[cfg(any(with_rustls, doc))]
     pub(crate) server_name: Option<String>,
 }

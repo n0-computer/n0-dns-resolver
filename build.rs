@@ -4,7 +4,9 @@
 fn main() {
     let feature = |name: &str| std::env::var(format!("CARGO_FEATURE_{name}")).is_ok();
     let tls = feature("TRANSPORT_TLS");
-    let https = feature("TRANSPORT_HTTPS");
+    let https_http1 = feature("TRANSPORT_HTTPS_HTTP1");
+    let https_http2 = feature("TRANSPORT_HTTPS_HTTP2");
+    let https = https_http1 || https_http2;
     let ring = feature("TLS_RING");
     let aws_lc_rs = feature("TLS_AWS_LC_RS");
 
@@ -18,6 +20,8 @@ fn main() {
     for (name, enabled) in [
         ("transport_tls", tls),
         ("transport_https", https),
+        ("https_http1", https_http1),
+        ("https_http2", https_http2),
         ("with_rustls", with_rustls),
         ("with_crypto_provider", with_crypto_provider),
     ] {
