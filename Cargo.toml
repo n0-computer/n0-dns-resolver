@@ -6,7 +6,7 @@ readme = "README.md"
 description = "A small async DNS stub resolver built on simple-dns, used by iroh."
 license = "MIT OR Apache-2.0"
 authors = ["n0 team"]
-repository = "https://github.com/n0-computer/iroh"
+repository = "https://github.com/n0-computer/n0-dns-resolver"
 keywords = ["dns", "resolver", "networking", "async"]
 rust-version = "1.91"
 
