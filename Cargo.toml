@@ -20,7 +20,7 @@ unexpected_cfgs = { level = "warn", check-cfg = [
 ] }
 
 [lints.clippy]
-unused-async = "warn"
+unused_async = "warn"
 
 [dependencies]
 derive_more = { version = "2.0.1", features = ["display"] }
